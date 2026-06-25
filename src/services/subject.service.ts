@@ -1,5 +1,6 @@
 import { z } from "zod";
 import * as subjectRepo from "@/repository/subject.repository";
+import { AppError } from "@/lib/errors";
 import type { Role, Subject } from "@prisma/client";
 
 export const createSubjectSchema = z.object({
@@ -15,24 +16,13 @@ export const updateSubjectSchema = z.object({
 export type CreateSubjectInput = z.infer<typeof createSubjectSchema>;
 export type UpdateSubjectInput = z.infer<typeof updateSubjectSchema>;
 
-export class ContentServiceError extends Error {
-  constructor(
-    message: string,
-    public readonly code: string,
-    public readonly status: number,
-  ) {
-    super(message);
-    this.name = "ContentServiceError";
-  }
-}
-
 export async function createSubject(
   userId: string,
   role: Role,
   data: CreateSubjectInput,
 ): Promise<Subject> {
   if (role === "STUDENT") {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   return subjectRepo.createSubject({ ...data, authorId: userId });
 }
@@ -60,12 +50,12 @@ export async function getSubject(
   id: string,
 ): Promise<Subject> {
   const subject = await subjectRepo.findSubjectById(id);
-  if (!subject) throw new ContentServiceError("Matéria não encontrada", "NOT_FOUND", 404);
+  if (!subject) throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
   if (subject.status === "DRAFT" && role === "STUDENT") {
-    throw new ContentServiceError("Matéria não encontrada", "NOT_FOUND", 404);
+    throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
   }
   if (subject.status === "DRAFT" && role === "TEACHER" && subject.authorId !== userId) {
-    throw new ContentServiceError("Matéria não encontrada", "NOT_FOUND", 404);
+    throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
   }
   return subject;
 }
@@ -77,9 +67,9 @@ export async function updateSubject(
   data: UpdateSubjectInput,
 ): Promise<Subject> {
   const subject = await subjectRepo.findSubjectById(id);
-  if (!subject) throw new ContentServiceError("Matéria não encontrada", "NOT_FOUND", 404);
+  if (!subject) throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
   if (role !== "ADMIN" && subject.authorId !== userId) {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   return subjectRepo.updateSubject(id, data);
 }
@@ -90,9 +80,9 @@ export async function deleteSubject(
   id: string,
 ): Promise<Subject> {
   const subject = await subjectRepo.findSubjectById(id);
-  if (!subject) throw new ContentServiceError("Matéria não encontrada", "NOT_FOUND", 404);
+  if (!subject) throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
   if (role !== "ADMIN" && subject.authorId !== userId) {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   return subjectRepo.deleteSubject(id);
 }

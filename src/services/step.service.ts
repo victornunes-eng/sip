@@ -3,7 +3,7 @@ import * as stepRepo from "@/repository/step.repository";
 import * as lessonRepo from "@/repository/lesson.repository";
 import * as moduleRepo from "@/repository/module.repository";
 import * as subjectRepo from "@/repository/subject.repository";
-import { ContentServiceError } from "@/services/subject.service";
+import { AppError } from "@/lib/errors";
 import type { Role, Step, StepType } from "@prisma/client";
 
 const stepTypeEnum = z.enum(["MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_BLANK"]);
@@ -39,12 +39,12 @@ export async function createStep(
   lessonId: string,
   data: CreateStepInput,
 ): Promise<Step> {
-  if (role === "STUDENT") throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+  if (role === "STUDENT") throw new AppError("Sem permissão", "FORBIDDEN", 403);
   const lesson = await lessonRepo.findLessonById(lessonId);
-  if (!lesson) throw new ContentServiceError("Lição não encontrada", "NOT_FOUND", 404);
+  if (!lesson) throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
   const authorId = await getLessonAuthorId(lessonId);
   if (role !== "ADMIN" && authorId !== userId) {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   const position = await stepRepo.getNextStepPosition(lessonId);
   return stepRepo.createStep({
@@ -64,10 +64,10 @@ export async function updateStep(
   data: UpdateStepInput,
 ): Promise<Step> {
   const step = await stepRepo.findStepById(id);
-  if (!step) throw new ContentServiceError("Etapa não encontrada", "NOT_FOUND", 404);
+  if (!step) throw new AppError("Etapa não encontrada", "NOT_FOUND", 404);
   const authorId = await getLessonAuthorId(step.lessonId);
   if (role !== "ADMIN" && authorId !== userId) {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   return stepRepo.updateStep(id, data);
 }
@@ -78,14 +78,14 @@ export async function deleteStep(
   id: string,
 ): Promise<Step> {
   const step = await stepRepo.findStepById(id);
-  if (!step) throw new ContentServiceError("Etapa não encontrada", "NOT_FOUND", 404);
+  if (!step) throw new AppError("Etapa não encontrada", "NOT_FOUND", 404);
   const authorId = await getLessonAuthorId(step.lessonId);
   if (role !== "ADMIN" && authorId !== userId) {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   const attemptCount = await stepRepo.countStepAttempts(id);
   if (attemptCount > 0) {
-    throw new ContentServiceError(
+    throw new AppError(
       "Não é possível excluir uma etapa com tentativas de alunos",
       "HAS_ATTEMPTS",
       409,

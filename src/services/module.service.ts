@@ -1,7 +1,7 @@
 import { z } from "zod";
 import * as moduleRepo from "@/repository/module.repository";
 import * as subjectRepo from "@/repository/subject.repository";
-import { ContentServiceError } from "@/services/subject.service";
+import { AppError } from "@/lib/errors";
 import type { Role, Module } from "@prisma/client";
 
 export const createModuleSchema = z.object({
@@ -17,7 +17,7 @@ export type UpdateModuleInput = z.infer<typeof updateModuleSchema>;
 
 async function getSubjectOrThrow(subjectId: string) {
   const subject = await subjectRepo.findSubjectById(subjectId);
-  if (!subject) throw new ContentServiceError("Matéria não encontrada", "NOT_FOUND", 404);
+  if (!subject) throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
   return subject;
 }
 
@@ -37,10 +37,10 @@ export async function createModule(
   subjectId: string,
   data: CreateModuleInput,
 ): Promise<Module> {
-  if (role === "STUDENT") throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+  if (role === "STUDENT") throw new AppError("Sem permissão", "FORBIDDEN", 403);
   const subject = await getSubjectOrThrow(subjectId);
   if (role !== "ADMIN" && subject.authorId !== userId) {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   const position = await moduleRepo.getNextModulePosition(subjectId);
   return moduleRepo.createModule({ ...data, subjectId, position });
@@ -52,13 +52,13 @@ export async function getModule(
   id: string,
 ): Promise<Module> {
   const mod = await moduleRepo.findModuleById(id);
-  if (!mod) throw new ContentServiceError("Módulo não encontrado", "NOT_FOUND", 404);
+  if (!mod) throw new AppError("Módulo não encontrado", "NOT_FOUND", 404);
   if (mod.status === "DRAFT" && role === "STUDENT") {
-    throw new ContentServiceError("Módulo não encontrado", "NOT_FOUND", 404);
+    throw new AppError("Módulo não encontrado", "NOT_FOUND", 404);
   }
   if (mod.status === "DRAFT" && role === "TEACHER") {
     const subject = await subjectRepo.findSubjectById(mod.subjectId);
-    if (subject?.authorId !== userId) throw new ContentServiceError("Módulo não encontrado", "NOT_FOUND", 404);
+    if (subject?.authorId !== userId) throw new AppError("Módulo não encontrado", "NOT_FOUND", 404);
   }
   return mod;
 }
@@ -70,10 +70,10 @@ export async function updateModule(
   data: UpdateModuleInput,
 ): Promise<Module> {
   const mod = await moduleRepo.findModuleById(id);
-  if (!mod) throw new ContentServiceError("Módulo não encontrado", "NOT_FOUND", 404);
+  if (!mod) throw new AppError("Módulo não encontrado", "NOT_FOUND", 404);
   const subject = await subjectRepo.findSubjectById(mod.subjectId);
   if (role !== "ADMIN" && subject?.authorId !== userId) {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   return moduleRepo.updateModule(id, data);
 }
@@ -84,10 +84,10 @@ export async function deleteModule(
   id: string,
 ): Promise<Module> {
   const mod = await moduleRepo.findModuleById(id);
-  if (!mod) throw new ContentServiceError("Módulo não encontrado", "NOT_FOUND", 404);
+  if (!mod) throw new AppError("Módulo não encontrado", "NOT_FOUND", 404);
   const subject = await subjectRepo.findSubjectById(mod.subjectId);
   if (role !== "ADMIN" && subject?.authorId !== userId) {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   const deleted = await moduleRepo.deleteModule(id);
   await moduleRepo.reindexModulesAfterDelete(mod.subjectId, mod.position);

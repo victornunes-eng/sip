@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import * as progressRepo from "@/repository/progress.repository";
 import * as lessonRepo from "@/repository/lesson.repository";
 import * as stepRepo from "@/repository/step.repository";
-import { ContentServiceError } from "@/services/subject.service";
+import { AppError } from "@/lib/errors";
 import type { LessonProgress } from "@prisma/client";
 
 export async function startLesson(
@@ -10,9 +10,9 @@ export async function startLesson(
   lessonId: string,
 ): Promise<LessonProgress> {
   const lesson = await lessonRepo.findLessonById(lessonId);
-  if (!lesson) throw new ContentServiceError("Lição não encontrada", "NOT_FOUND", 404);
+  if (!lesson) throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
   if (lesson.status !== "PUBLISHED") {
-    throw new ContentServiceError("Lição não encontrada", "NOT_FOUND", 404);
+    throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
   }
   return progressRepo.upsertLessonProgress(userId, lessonId);
 }
@@ -31,14 +31,14 @@ export async function answerStep(
 ): Promise<AnswerStepResult> {
   const stepWithLesson = await stepRepo.findStepWithLesson(stepId);
   if (!stepWithLesson) {
-    throw new ContentServiceError("Etapa não encontrada", "NOT_FOUND", 404);
+    throw new AppError("Etapa não encontrada", "NOT_FOUND", 404);
   }
 
   const lessonId = stepWithLesson.lessonId;
 
   const progress = await progressRepo.findLessonProgress(userId, lessonId);
   if (!progress || progress.status !== "IN_PROGRESS") {
-    throw new ContentServiceError(
+    throw new AppError(
       "Lição não iniciada. Chame POST /api/lessons/:id/start primeiro.",
       "LESSON_NOT_STARTED",
       409,
@@ -167,10 +167,10 @@ export async function getLessonAnalytics(
   lessonId: string,
 ): Promise<LessonAnalytics> {
   const lesson = await lessonRepo.findLessonById(lessonId);
-  if (!lesson) throw new ContentServiceError("Lição não encontrada", "NOT_FOUND", 404);
+  if (!lesson) throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
 
   if (role !== "ADMIN" && role !== "TEACHER") {
-    throw new ContentServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
 
   const [totalStarted, totalCompleted, avgResult] = await Promise.all([

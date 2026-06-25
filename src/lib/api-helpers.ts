@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import type { Role } from "@prisma/client";
+import { AppError } from "@/lib/errors";
 
 export type SessionUser = { id: string; role: Role };
 
@@ -20,15 +21,8 @@ export async function requireAuth(): Promise<
 }
 
 export function handleServiceError(err: unknown): NextResponse {
-  if (
-    err instanceof Error &&
-    "code" in err &&
-    "status" in err &&
-    typeof (err as { status: unknown }).status === "number"
-  ) {
-    const { message, status } = err as { message: string; status: number; code: string };
-    const code = (err as { code: string }).code;
-    return NextResponse.json({ error: message, code }, { status });
+  if (err instanceof AppError) {
+    return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
   }
   console.error(err);
   return NextResponse.json(

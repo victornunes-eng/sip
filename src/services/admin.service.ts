@@ -1,5 +1,6 @@
 import { z } from "zod";
 import * as userRepo from "@/repository/user.repository";
+import { AppError } from "@/lib/errors";
 import type { Role, User } from "@prisma/client";
 
 export const updateRoleSchema = z.object({
@@ -13,20 +14,9 @@ export const updateStatusSchema = z.object({
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
 export type UpdateStatusInput = z.infer<typeof updateStatusSchema>;
 
-export class AdminServiceError extends Error {
-  constructor(
-    message: string,
-    public readonly code: string,
-    public readonly status: number,
-  ) {
-    super(message);
-    this.name = "AdminServiceError";
-  }
-}
-
 function requireAdmin(role: Role): void {
   if (role !== "ADMIN") {
-    throw new AdminServiceError("Sem permissão", "FORBIDDEN", 403);
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
 }
 
@@ -44,7 +34,7 @@ export async function updateUserRole(
 ): Promise<User> {
   requireAdmin(requestingRole);
   const user = await userRepo.findUserById(targetId);
-  if (!user) throw new AdminServiceError("Usuário não encontrado", "NOT_FOUND", 404);
+  if (!user) throw new AppError("Usuário não encontrado", "NOT_FOUND", 404);
   return userRepo.updateUserRole(targetId, data.role);
 }
 
@@ -55,6 +45,6 @@ export async function updateUserStatus(
 ): Promise<User> {
   requireAdmin(requestingRole);
   const user = await userRepo.findUserById(targetId);
-  if (!user) throw new AdminServiceError("Usuário não encontrado", "NOT_FOUND", 404);
+  if (!user) throw new AppError("Usuário não encontrado", "NOT_FOUND", 404);
   return userRepo.updateUserActive(targetId, data.active);
 }

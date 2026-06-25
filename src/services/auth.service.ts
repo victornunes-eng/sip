@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import * as userRepository from "@/repository/user.repository";
+import { AppError } from "@/lib/errors";
 import type { User } from "@prisma/client";
 
 export const registerSchema = z.object({
@@ -13,21 +14,10 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 
 export type RegisterResult = Pick<User, "id" | "name" | "email" | "role">;
 
-export class AuthServiceError extends Error {
-  constructor(
-    message: string,
-    public readonly code: string,
-    public readonly status: number,
-  ) {
-    super(message);
-    this.name = "AuthServiceError";
-  }
-}
-
 export async function register(data: RegisterInput): Promise<RegisterResult> {
   const existing = await userRepository.findUserByEmail(data.email);
   if (existing) {
-    throw new AuthServiceError("Este e-mail já está cadastrado", "EMAIL_CONFLICT", 409);
+    throw new AppError("Este e-mail já está cadastrado", "EMAIL_CONFLICT", 409);
   }
 
   const passwordHash = await bcrypt.hash(data.password, 12);
