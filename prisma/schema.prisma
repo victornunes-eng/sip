@@ -1,0 +1,146 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum Status {
+  DRAFT
+  PUBLISHED
+}
+
+enum StepType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  FILL_BLANK
+}
+
+enum ProgressStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+// ─── User ────────────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(STUDENT)
+  active       Boolean  @default(true)
+  xp           Int      @default(0)
+  streak       Int      @default(0)
+  lastCompletedAt DateTime?
+  createdAt    DateTime @default(now())
+
+  subjects        Subject[]
+  lessonProgresses LessonProgress[]
+  stepAttempts    StepAttempt[]
+}
+
+// ─── Subject ─────────────────────────────────────────────────────────────────
+
+model Subject {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  status      Status   @default(DRAFT)
+  authorId    String
+  createdAt   DateTime @default(now())
+
+  author  User     @relation(fields: [authorId], references: [id])
+  modules Module[]
+}
+
+// ─── Module ──────────────────────────────────────────────────────────────────
+
+model Module {
+  id        String @id @default(cuid())
+  title     String
+  position  Int
+  status    Status @default(DRAFT)
+  subjectId String
+
+  subject  Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  lessons  Lesson[]
+
+  @@unique([subjectId, position])
+}
+
+// ─── Lesson ──────────────────────────────────────────────────────────────────
+
+model Lesson {
+  id       String @id @default(cuid())
+  title    String
+  position Int
+  status   Status @default(DRAFT)
+  moduleId String
+
+  module           Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  steps            Step[]
+  lessonProgresses LessonProgress[]
+
+  @@unique([moduleId, position])
+}
+
+// ─── Step ─────────────────────────────────────────────────────────────────────
+
+model Step {
+  id            String   @id @default(cuid())
+  position      Int
+  type          StepType
+  prompt        String
+  options       Json?
+  correctAnswer String
+  lessonId      String
+
+  lesson       Lesson        @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  stepAttempts StepAttempt[]
+
+  @@unique([lessonId, position])
+}
+
+// ─── LessonProgress ──────────────────────────────────────────────────────────
+
+model LessonProgress {
+  id           String         @id @default(cuid())
+  userId       String
+  lessonId     String
+  status       ProgressStatus @default(IN_PROGRESS)
+  correctCount Int            @default(0)
+  completedAt  DateTime?
+
+  user   User   @relation(fields: [userId], references: [id])
+  lesson Lesson @relation(fields: [lessonId], references: [id])
+
+  @@unique([userId, lessonId])
+}
+
+// ─── StepAttempt ─────────────────────────────────────────────────────────────
+
+model StepAttempt {
+  id          String   @id @default(cuid())
+  userId      String
+  stepId      String
+  isCorrect   Boolean
+  givenAnswer String
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+  step Step @relation(fields: [stepId], references: [id])
+}
