@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import type { Module, Status } from "@prisma/client";
+import type { Module, Status, Lesson } from "@prisma/client";
+
+export type ModuleWithLessonsAndSubject = Module & {
+  lessons: Lesson[];
+  subject: { id: string; name: string; authorId: string };
+};
 
 export type CreateModuleData = {
   title: string;
@@ -18,6 +23,18 @@ export async function createModule(data: CreateModuleData): Promise<Module> {
 
 export async function findModuleById(id: string): Promise<Module | null> {
   return prisma.module.findUnique({ where: { id } });
+}
+
+export async function findModuleWithLessonsAndSubject(
+  id: string,
+): Promise<ModuleWithLessonsAndSubject | null> {
+  return prisma.module.findUnique({
+    where: { id },
+    include: {
+      lessons: { orderBy: { position: "asc" } },
+      subject: { select: { id: true, name: true, authorId: true } },
+    },
+  });
 }
 
 export async function listModulesBySubject(

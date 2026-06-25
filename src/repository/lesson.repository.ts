@@ -14,6 +14,15 @@ export type UpdateLessonData = {
 
 export type LessonWithSteps = Lesson & { steps: Step[] };
 
+export type LessonWithStepsAndModule = Lesson & {
+  steps: Step[];
+  module: {
+    id: string;
+    title: string;
+    subject: { id: string; name: string; authorId: string };
+  };
+};
+
 export async function createLesson(data: CreateLessonData): Promise<Lesson> {
   return prisma.lesson.create({ data });
 }
@@ -26,6 +35,20 @@ export async function findLessonWithSteps(id: string): Promise<LessonWithSteps |
   return prisma.lesson.findUnique({
     where: { id },
     include: { steps: { orderBy: { position: "asc" } } },
+  });
+}
+
+export async function findLessonWithStepsAndModule(
+  id: string,
+): Promise<LessonWithStepsAndModule | null> {
+  return prisma.lesson.findUnique({
+    where: { id },
+    include: {
+      steps: { orderBy: { position: "asc" } },
+      module: {
+        include: { subject: { select: { id: true, name: true, authorId: true } } },
+      },
+    },
   });
 }
 

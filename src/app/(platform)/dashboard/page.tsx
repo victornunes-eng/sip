@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getDashboardData } from "@/services/user.service";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -9,22 +9,11 @@ export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
-  const [user, subjects, progressCount] = await Promise.all([
-    prisma.user.findUniqueOrThrow({
-      where: { id: session.user.id },
-      select: { xp: true, streak: true, name: true },
-    }),
-    prisma.subject.findMany({
-      where: { status: "PUBLISHED" },
-      orderBy: { createdAt: "asc" },
-      take: 6,
-    }),
-    prisma.lessonProgress.count({
-      where: { userId: session.user.id, status: "COMPLETED" },
-    }),
-  ]);
+  const { user, subjects, completedLessonsCount: progressCount } = await getDashboardData(
+    session.user.id,
+  );
 
-  const firstName = user.name.split(" ")[0];
+  const firstName = user.name.split(" ")[0] ?? user.name;
 
   return (
     <div className="space-y-8">

@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { listManageableSubjects } from "@/services/subject.service";
 import { SubjectManager } from "@/components/manage/subject-manager";
 
 export default async function ManagePage() {
@@ -8,13 +8,7 @@ export default async function ManagePage() {
   if (!session?.user) redirect("/login");
   if (session.user.role === "STUDENT") redirect("/dashboard");
 
-  const subjects = await prisma.subject.findMany({
-    where:
-      session.user.role === "ADMIN"
-        ? {}
-        : { authorId: session.user.id },
-    orderBy: { createdAt: "asc" },
-  });
+  const subjects = await listManageableSubjects(session.user.id, session.user.role);
 
   return (
     <div className="space-y-6">

@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getSubjectWithModulesForManage } from "@/services/subject.service";
 import { ModuleManager } from "@/components/manage/module-manager";
 import Link from "next/link";
 
@@ -13,13 +13,10 @@ export default async function ManageSubjectPage({ params }: Props) {
 
   const { id } = await params;
 
-  const subject = await prisma.subject.findUnique({
-    where: { id },
-    include: { modules: { orderBy: { position: "asc" } } },
-  });
-
-  if (!subject) redirect("/manage");
-  if (session.user.role === "TEACHER" && subject.authorId !== session.user.id) {
+  let subject;
+  try {
+    subject = await getSubjectWithModulesForManage(session.user.id, session.user.role, id);
+  } catch {
     redirect("/manage");
   }
 

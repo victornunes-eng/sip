@@ -8,7 +8,7 @@ import type { Step, Lesson } from "@prisma/client";
 const TYPE_ICONS: Record<string, string> = { MULTIPLE_CHOICE: "⊙", TRUE_FALSE: "✓✗", FILL_BLANK: "___" };
 const TYPE_LABELS: Record<string, string> = { MULTIPLE_CHOICE: "Múltipla Escolha", TRUE_FALSE: "V/F", FILL_BLANK: "Lacuna" };
 
-type Props = { lesson: Lesson; initialSteps: Step[]; backHref: string };
+type Props = { lesson: Lesson; initialSteps: Step[] };
 
 export function StepEditor({ lesson, initialSteps }: Props) {
   const [steps, setSteps] = useState(initialSteps);

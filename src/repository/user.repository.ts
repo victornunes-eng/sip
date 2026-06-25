@@ -26,6 +26,15 @@ export async function findUserById(id: string): Promise<User | null> {
   return prisma.user.findUnique({ where: { id } });
 }
 
+export async function findUserStats(
+  userId: string,
+): Promise<{ xp: number; streak: number; name: string } | null> {
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: { xp: true, streak: true, name: true },
+  });
+}
+
 export async function listUsers(): Promise<
   Pick<User, "id" | "name" | "email" | "role" | "xp" | "streak" | "active">[]
 > {

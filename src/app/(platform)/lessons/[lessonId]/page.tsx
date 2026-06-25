@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getLesson } from "@/services/lesson.service";
 import LessonRunner from "@/components/lesson-runner";
 
 type Props = { params: Promise<{ lessonId: string }> };
@@ -11,15 +11,12 @@ export default async function LessonPage({ params }: Props) {
 
   const { lessonId } = await params;
 
-  const lesson = await prisma.lesson.findUnique({
-    where: {
-      id: lessonId,
-      ...(session.user.role === "STUDENT" ? { status: "PUBLISHED" } : {}),
-    },
-    include: { steps: { orderBy: { position: "asc" } } },
-  });
-
-  if (!lesson) redirect("/subjects");
+  let lesson;
+  try {
+    lesson = await getLesson(session.user.id, session.user.role, lessonId);
+  } catch {
+    redirect("/subjects");
+  }
 
   return (
     <LessonRunner

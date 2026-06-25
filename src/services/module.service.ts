@@ -3,6 +3,7 @@ import * as moduleRepo from "@/repository/module.repository";
 import * as subjectRepo from "@/repository/subject.repository";
 import { AppError } from "@/lib/errors";
 import type { Role, Module } from "@prisma/client";
+import type { ModuleWithLessonsAndSubject } from "@/repository/module.repository";
 
 export const createModuleSchema = z.object({
   title: z.string().min(1, "Título obrigatório"),
@@ -92,4 +93,17 @@ export async function deleteModule(
   const deleted = await moduleRepo.deleteModule(id);
   await moduleRepo.reindexModulesAfterDelete(mod.subjectId, mod.position);
   return deleted;
+}
+
+export async function getModuleWithLessonsForManage(
+  userId: string,
+  role: Role,
+  id: string,
+): Promise<ModuleWithLessonsAndSubject> {
+  const mod = await moduleRepo.findModuleWithLessonsAndSubject(id);
+  if (!mod) throw new AppError("Módulo não encontrado", "NOT_FOUND", 404);
+  if (role === "TEACHER" && mod.subject.authorId !== userId) {
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
+  }
+  return mod;
 }

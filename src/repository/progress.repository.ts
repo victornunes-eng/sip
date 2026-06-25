@@ -162,6 +162,10 @@ export async function getLessonAnalyticsData(lessonId: string) {
   return { totalStarted, totalCompleted, avgCorrectCount: avgResult._avg.correctCount ?? 0 };
 }
 
+export async function countCompletedLessons(userId: string): Promise<number> {
+  return prisma.lessonProgress.count({ where: { userId, status: "COMPLETED" } });
+}
+
 export async function getStudentProgress(userId: string): Promise<LessonProgress[]> {
   return prisma.lessonProgress.findMany({
     where: { userId },

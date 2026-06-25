@@ -2,6 +2,7 @@ import { z } from "zod";
 import * as subjectRepo from "@/repository/subject.repository";
 import { AppError } from "@/lib/errors";
 import type { Role, Subject } from "@prisma/client";
+import type { SubjectWithModules } from "@/repository/subject.repository";
 
 export const createSubjectSchema = z.object({
   name: z.string().min(1, "Nome obrigatório"),
@@ -85,4 +86,22 @@ export async function deleteSubject(
     throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
   return subjectRepo.deleteSubject(id);
+}
+
+export async function listManageableSubjects(userId: string, role: Role): Promise<Subject[]> {
+  if (role === "ADMIN") return subjectRepo.listSubjects();
+  return subjectRepo.listSubjects({ authorId: userId });
+}
+
+export async function getSubjectWithModulesForManage(
+  userId: string,
+  role: Role,
+  id: string,
+): Promise<SubjectWithModules> {
+  const subject = await subjectRepo.findSubjectWithModulesById(id);
+  if (!subject) throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
+  if (role === "TEACHER" && subject.authorId !== userId) {
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
+  }
+  return subject;
 }

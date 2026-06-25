@@ -4,7 +4,7 @@ import * as moduleRepo from "@/repository/module.repository";
 import * as subjectRepo from "@/repository/subject.repository";
 import { AppError } from "@/lib/errors";
 import type { Role, Lesson } from "@prisma/client";
-import type { LessonWithSteps } from "@/repository/lesson.repository";
+import type { LessonWithSteps, LessonWithStepsAndModule } from "@/repository/lesson.repository";
 
 export const createLessonSchema = z.object({
   title: z.string().min(1, "Título obrigatório"),
@@ -125,4 +125,17 @@ export async function deleteLesson(
   const deleted = await lessonRepo.deleteLesson(id);
   await lessonRepo.reindexLessonsAfterDelete(lesson.moduleId, lesson.position);
   return deleted;
+}
+
+export async function getLessonWithStepsAndModuleForManage(
+  userId: string,
+  role: Role,
+  id: string,
+): Promise<LessonWithStepsAndModule> {
+  const lesson = await lessonRepo.findLessonWithStepsAndModule(id);
+  if (!lesson) throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
+  if (role === "TEACHER" && lesson.module.subject.authorId !== userId) {
+    throw new AppError("Sem permissão", "FORBIDDEN", 403);
+  }
+  return lesson;
 }

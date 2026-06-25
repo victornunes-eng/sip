@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getModuleWithLessonsForManage } from "@/services/module.service";
 import { LessonManager } from "@/components/manage/lesson-manager";
 import Link from "next/link";
 
@@ -13,16 +13,10 @@ export default async function ManageModulePage({ params }: Props) {
 
   const { id } = await params;
 
-  const mod = await prisma.module.findUnique({
-    where: { id },
-    include: {
-      lessons: { orderBy: { position: "asc" } },
-      subject: { select: { id: true, name: true, authorId: true } },
-    },
-  });
-
-  if (!mod) redirect("/manage");
-  if (session.user.role === "TEACHER" && mod.subject.authorId !== session.user.id) {
+  let mod;
+  try {
+    mod = await getModuleWithLessonsForManage(session.user.id, session.user.role, id);
+  } catch {
     redirect("/manage");
   }
 

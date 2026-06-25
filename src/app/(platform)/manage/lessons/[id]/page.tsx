@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getLessonWithStepsAndModuleForManage } from "@/services/lesson.service";
 import { StepEditor } from "@/components/manage/step-editor";
 import Link from "next/link";
 
@@ -13,20 +13,10 @@ export default async function ManageLessonPage({ params }: Props) {
 
   const { id } = await params;
 
-  const lesson = await prisma.lesson.findUnique({
-    where: { id },
-    include: {
-      steps: { orderBy: { position: "asc" } },
-      module: {
-        include: {
-          subject: { select: { id: true, name: true, authorId: true } },
-        },
-      },
-    },
-  });
-
-  if (!lesson) redirect("/manage");
-  if (session.user.role === "TEACHER" && lesson.module.subject.authorId !== session.user.id) {
+  let lesson;
+  try {
+    lesson = await getLessonWithStepsAndModuleForManage(session.user.id, session.user.role, id);
+  } catch {
     redirect("/manage");
   }
 
@@ -50,11 +40,7 @@ export default async function ManageLessonPage({ params }: Props) {
         <span className="font-medium text-gray-900">{lessonData.title}</span>
       </div>
 
-      <StepEditor
-        lesson={lessonData}
-        initialSteps={steps}
-        backHref={`/manage/modules/${mod.id}`}
-      />
+      <StepEditor lesson={lessonData} initialSteps={steps} />
     </div>
   );
 }
