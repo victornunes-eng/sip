@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth, handleServiceError } from "@/lib/api-helpers";
+import { requireAuth, handleServiceError, parseBody } from "@/lib/api-helpers";
 import { updateRoleSchema } from "@/services/admin.service";
 import * as adminService from "@/services/admin.service";
 
@@ -12,13 +12,8 @@ export async function PATCH(request: Request, { params }: Params): Promise<NextR
   try {
     const { id } = await params;
     const body: unknown = await request.json();
-    const parsed = updateRoleSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Dados inválidos", code: "VALIDATION_ERROR" },
-        { status: 400 },
-      );
-    }
+    const parsed = parseBody(updateRoleSchema, body);
+    if (parsed.error) return parsed.error;
     const user = await adminService.updateUserRole(auth.user.role, id, parsed.data);
     return NextResponse.json(user);
   } catch (err) {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth, handleServiceError } from "@/lib/api-helpers";
+import { requireAuth, handleServiceError, parseBody } from "@/lib/api-helpers";
 import * as progressService from "@/services/progress.service";
 import { answerStepSchema } from "@/services/progress.service";
 
@@ -16,13 +16,8 @@ export async function POST(request: Request, { params }: Params): Promise<NextRe
   try {
     const { id } = await params;
     const body: unknown = await request.json();
-    const parsed = answerStepSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Dados inválidos", code: "VALIDATION_ERROR" },
-        { status: 400 },
-      );
-    }
+    const parsed = parseBody(answerStepSchema, body);
+    if (parsed.error) return parsed.error;
     const result = await progressService.answerStep(auth.user.id, id, parsed.data.givenAnswer);
     return NextResponse.json(result);
   } catch (err) {

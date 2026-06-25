@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import type { Role } from "@prisma/client";
+import type { ZodSchema } from "zod";
 import { AppError } from "@/lib/errors";
 
 export type SessionUser = { id: string; role: Role };
@@ -18,6 +19,22 @@ export async function requireAuth(): Promise<
     };
   }
   return { user: { id: session.user.id, role: session.user.role } };
+}
+
+export function validationErrorResponse(): NextResponse {
+  return NextResponse.json(
+    { error: "Dados inválidos", code: "VALIDATION_ERROR" },
+    { status: 400 },
+  );
+}
+
+export function parseBody<T>(
+  schema: ZodSchema<T>,
+  body: unknown,
+): { data: T; error?: never } | { data?: never; error: NextResponse } {
+  const result = schema.safeParse(body);
+  if (!result.success) return { error: validationErrorResponse() };
+  return { data: result.data };
 }
 
 export function handleServiceError(err: unknown): NextResponse {

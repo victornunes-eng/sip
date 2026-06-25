@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth, handleServiceError } from "@/lib/api-helpers";
+import { requireAuth, handleServiceError, parseBody } from "@/lib/api-helpers";
 import { createSubjectSchema } from "@/services/subject.service";
 import * as subjectService from "@/services/subject.service";
 
@@ -21,13 +21,8 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   try {
     const body: unknown = await request.json();
-    const parsed = createSubjectSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Dados inválidos", code: "VALIDATION_ERROR" },
-        { status: 400 },
-      );
-    }
+    const parsed = parseBody(createSubjectSchema, body);
+    if (parsed.error) return parsed.error;
 
     const subject = await subjectService.createSubject(
       auth.user.id,

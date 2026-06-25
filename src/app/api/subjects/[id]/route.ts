@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth, handleServiceError } from "@/lib/api-helpers";
+import { requireAuth, handleServiceError, parseBody } from "@/lib/api-helpers";
 import { updateSubjectSchema } from "@/services/subject.service";
 import * as subjectService from "@/services/subject.service";
 
@@ -25,13 +25,8 @@ export async function PATCH(request: Request, { params }: Params): Promise<NextR
   try {
     const { id } = await params;
     const body: unknown = await request.json();
-    const parsed = updateSubjectSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Dados inválidos", code: "VALIDATION_ERROR" },
-        { status: 400 },
-      );
-    }
+    const parsed = parseBody(updateSubjectSchema, body);
+    if (parsed.error) return parsed.error;
 
     const subject = await subjectService.updateSubject(
       auth.user.id,
