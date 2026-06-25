@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireAuth, handleServiceError } from "@/lib/api-helpers";
 import * as progressService from "@/services/progress.service";
-import { z } from "zod";
+import { answerStepSchema } from "@/services/progress.service";
 
 type Params = { params: Promise<{ id: string }> };
-
-const answerSchema = z.object({
-  givenAnswer: z.string().min(1, "Answer is required"),
-});
 
 export async function POST(request: Request, { params }: Params): Promise<NextResponse> {
   const auth = await requireAuth();
@@ -20,7 +16,7 @@ export async function POST(request: Request, { params }: Params): Promise<NextRe
   try {
     const { id } = await params;
     const body: unknown = await request.json();
-    const parsed = answerSchema.safeParse(body);
+    const parsed = answerStepSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Dados inválidos", code: "VALIDATION_ERROR" },

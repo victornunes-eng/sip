@@ -1,9 +1,16 @@
-import { prisma } from "@/lib/prisma";
+import { z } from "zod";
 import * as progressRepo from "@/repository/progress.repository";
 import * as lessonRepo from "@/repository/lesson.repository";
 import * as stepRepo from "@/repository/step.repository";
 import { AppError } from "@/lib/errors";
+import { XP_FIRST_ATTEMPT, XP_RETRY_ATTEMPT } from "@/lib/constants";
 import type { LessonProgress } from "@prisma/client";
+
+export const answerStepSchema = z.object({
+  givenAnswer: z.string().min(1, "Answer is required"),
+});
+
+export type AnswerStepInput = z.infer<typeof answerStepSchema>;
 
 export async function startLesson(
   userId: string,
@@ -29,32 +36,12 @@ export async function answerStep(
   stepId: string,
   givenAnswer: string,
 ): Promise<AnswerStepResult> {
-  const stepWithLesson = await stepRepo.findStepWithLesson(stepId);
-  if (!stepWithLesson) {
-    throw new AppError("Etapa não encontrada", "NOT_FOUND", 404);
-  }
+  const { stepWithLesson, lessonId } = await validateStepAndProgress(userId, stepId);
 
-  const lessonId = stepWithLesson.lessonId;
-
-  const progress = await progressRepo.findLessonProgress(userId, lessonId);
-  if (!progress || progress.status !== "IN_PROGRESS") {
-    throw new AppError(
-      "Lição não iniciada. Chame POST /api/lessons/:id/start primeiro.",
-      "LESSON_NOT_STARTED",
-      409,
-    );
-  }
-
-  const isCorrect = stepWithLesson.correctAnswer === givenAnswer;
-
+  const isCorrect = evaluateAnswer(stepWithLesson.correctAnswer, givenAnswer);
   const wasAlreadyCorrect = await progressRepo.hasCorrectAttempt(userId, stepId);
 
-  await progressRepo.createStepAttempt({
-    userId,
-    stepId,
-    isCorrect,
-    givenAnswer,
-  });
+  await progressRepo.createStepAttempt({ userId, stepId, isCorrect, givenAnswer });
 
   const isFirstCorrect = isCorrect && !wasAlreadyCorrect;
 
@@ -63,83 +50,25 @@ export async function answerStep(
 
   if (isCorrect) {
     const allSteps = await stepRepo.listStepsByLesson(lessonId);
-
-    // Count distinct steps that have at least one correct attempt (including the one just created).
-    const stepsWithCorrectAttempt = await prisma.step.count({
-      where: {
-        lessonId,
-        stepAttempts: { some: { userId, isCorrect: true } },
-      },
-    });
-
-    const allCorrect = stepsWithCorrectAttempt === allSteps.length;
+    const correctCount = await progressRepo.countCorrectSteps(userId, lessonId);
+    const allCorrect = correctCount === allSteps.length;
 
     if (allCorrect) {
-      // Only award XP and record COMPLETED if this was the first completion
-      // (i.e., at least one step was answered correctly for the first time).
       if (isFirstCorrect) {
-        xpEarned = await prisma.$transaction(async (tx) => {
-        let totalXp = 0;
-
-        for (const step of allSteps) {
-          const isFirst = await tx.stepAttempt.findFirst({
-            where: { userId, stepId: step.id, isCorrect: true },
-            orderBy: { createdAt: "asc" },
-            select: { id: true, createdAt: true },
-          });
-          const totalAttemptsForStep = await tx.stepAttempt.count({
-            where: { userId, stepId: step.id },
-          });
-          totalXp += totalAttemptsForStep === 1 && isFirst ? 10 : 5;
-        }
-
-        const now = new Date();
-        const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-
-        let newStreak = user.streak;
-        const last = user.lastCompletedAt;
-
-        if (last) {
-          const lastDay = new Date(last);
-          lastDay.setHours(0, 0, 0, 0);
-          const today = new Date(now);
-          today.setHours(0, 0, 0, 0);
-          const diffDays = Math.round(
-            (today.getTime() - lastDay.getTime()) / (1000 * 60 * 60 * 24),
-          );
-          if (diffDays === 1) {
-            newStreak = user.streak + 1;
-          } else if (diffDays === 0) {
-            newStreak = user.streak;
-          } else {
-            newStreak = 1;
-          }
-        } else {
-          newStreak = 1;
-        }
-
-        await tx.user.update({
-          where: { id: userId },
-          data: { xp: { increment: totalXp }, streak: newStreak, lastCompletedAt: now },
+        xpEarned = await calculateXp(userId, allSteps.map((s) => s.id));
+        const newStreak = await calculateStreak(userId);
+        await progressRepo.completeLesson({
+          userId,
+          lessonId,
+          xpEarned,
+          newStreak,
+          correctCount: allSteps.length,
+          now: new Date(),
         });
-
-        await tx.lessonProgress.update({
-          where: { userId_lessonId: { userId, lessonId } },
-          data: { status: "COMPLETED", completedAt: now, correctCount: allSteps.length },
-        });
-
-        return totalXp;
-        });
-
-        lessonCompleted = true;
       } else {
-        // Redo: all steps already correct, just mark COMPLETED again (no XP).
-        await prisma.lessonProgress.update({
-          where: { userId_lessonId: { userId, lessonId } },
-          data: { status: "COMPLETED", completedAt: new Date() },
-        });
-        lessonCompleted = true;
+        await progressRepo.markLessonCompletedRedo(userId, lessonId);
       }
+      lessonCompleted = true;
     }
   }
 
@@ -149,6 +78,51 @@ export async function answerStep(
     lessonCompleted,
     xpEarned,
   };
+}
+
+async function validateStepAndProgress(userId: string, stepId: string) {
+  const stepWithLesson = await stepRepo.findStepWithLesson(stepId);
+  if (!stepWithLesson) {
+    throw new AppError("Etapa não encontrada", "NOT_FOUND", 404);
+  }
+  const lessonId = stepWithLesson.lessonId;
+  const progress = await progressRepo.findLessonProgress(userId, lessonId);
+  if (!progress || progress.status !== "IN_PROGRESS") {
+    throw new AppError(
+      "Lição não iniciada. Chame POST /api/lessons/:id/start primeiro.",
+      "LESSON_NOT_STARTED",
+      409,
+    );
+  }
+  return { stepWithLesson, lessonId };
+}
+
+function evaluateAnswer(correctAnswer: string, givenAnswer: string): boolean {
+  return correctAnswer === givenAnswer;
+}
+
+async function calculateXp(userId: string, stepIds: string[]): Promise<number> {
+  const stats = await progressRepo.getXpStatsForLesson(userId, stepIds);
+  return stats.reduce((total, s) => {
+    return total + (s.totalAttempts === 1 && s.hasFirstCorrect ? XP_FIRST_ATTEMPT : XP_RETRY_ATTEMPT);
+  }, 0);
+}
+
+async function calculateStreak(userId: string): Promise<number> {
+  const user = await progressRepo.findUserForStreak(userId);
+  const now = new Date();
+
+  if (!user.lastCompletedAt) return 1;
+
+  const lastDay = new Date(user.lastCompletedAt);
+  lastDay.setHours(0, 0, 0, 0);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((today.getTime() - lastDay.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 1) return user.streak + 1;
+  if (diffDays === 0) return user.streak;
+  return 1;
 }
 
 export async function getStudentProgress(userId: string): Promise<LessonProgress[]> {
@@ -173,18 +147,5 @@ export async function getLessonAnalytics(
     throw new AppError("Sem permissão", "FORBIDDEN", 403);
   }
 
-  const [totalStarted, totalCompleted, avgResult] = await Promise.all([
-    prisma.lessonProgress.count({ where: { lessonId } }),
-    prisma.lessonProgress.count({ where: { lessonId, status: "COMPLETED" } }),
-    prisma.lessonProgress.aggregate({
-      where: { lessonId },
-      _avg: { correctCount: true },
-    }),
-  ]);
-
-  return {
-    totalStarted,
-    totalCompleted,
-    avgCorrectCount: avgResult._avg.correctCount ?? 0,
-  };
+  return progressRepo.getLessonAnalyticsData(lessonId);
 }
