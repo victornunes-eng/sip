@@ -30,16 +30,7 @@ export async function createSubject(
 export async function listSubjects(userId: string, role: Role): Promise<Subject[]> {
   if (role === "ADMIN") return subjectRepo.listSubjects();
   if (role === "TEACHER") {
-    const [own, published] = await Promise.all([
-      subjectRepo.listSubjects({ authorId: userId }),
-      subjectRepo.listSubjects({ status: "PUBLISHED" }),
-    ]);
-    const seen = new Set<string>();
-    return [...own, ...published].filter((s) => {
-      if (seen.has(s.id)) return false;
-      seen.add(s.id);
-      return true;
-    });
+    return subjectRepo.listSubjects({ OR: [{ authorId: userId }, { status: "PUBLISHED" }] });
   }
   return subjectRepo.listSubjects({ status: "PUBLISHED" });
 }
