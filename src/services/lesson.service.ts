@@ -3,6 +3,7 @@ import * as lessonRepo from "@/repository/lesson.repository";
 import * as moduleRepo from "@/repository/module.repository";
 import * as subjectRepo from "@/repository/subject.repository";
 import { AppError } from "@/lib/errors";
+import { resolveContentAuthorId, assertCanEditContent } from "@/lib/content-auth";
 import type { Role, Lesson } from "@prisma/client";
 import type { LessonWithSteps, LessonWithStepsAndModule } from "@/repository/lesson.repository";
 
@@ -16,13 +17,6 @@ export const updateLessonSchema = z.object({
 
 export type CreateLessonInput = z.infer<typeof createLessonSchema>;
 export type UpdateLessonInput = z.infer<typeof updateLessonSchema>;
-
-async function getLessonAuthorId(lesson: Lesson): Promise<string | undefined> {
-  const mod = await moduleRepo.findModuleById(lesson.moduleId);
-  if (!mod) return undefined;
-  const subject = await subjectRepo.findSubjectById(mod.subjectId);
-  return subject?.authorId;
-}
 
 export async function listLessons(
   userId: string,
@@ -41,13 +35,10 @@ export async function createLesson(
   moduleId: string,
   data: CreateLessonInput,
 ): Promise<Lesson> {
-  if (role === "STUDENT") throw new AppError("Sem permissão", "FORBIDDEN", 403);
   const mod = await moduleRepo.findModuleById(moduleId);
   if (!mod) throw new AppError("Módulo não encontrado", "NOT_FOUND", 404);
   const subject = await subjectRepo.findSubjectById(mod.subjectId);
-  if (role !== "ADMIN" && subject?.authorId !== userId) {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, subject?.authorId);
   const position = await lessonRepo.getNextLessonPosition(moduleId);
   return lessonRepo.createLesson({ ...data, moduleId, position });
 }
@@ -63,7 +54,7 @@ export async function getLesson(
     throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
   }
   if (lesson.status === "DRAFT" && role === "TEACHER") {
-    const authorId = await getLessonAuthorId(lesson);
+    const authorId = await resolveContentAuthorId(lesson.id);
     if (authorId !== userId) throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
   }
   return lesson;
@@ -77,10 +68,7 @@ export async function updateLesson(
 ): Promise<Lesson> {
   const lesson = await lessonRepo.findLessonById(id);
   if (!lesson) throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
-  const authorId = await getLessonAuthorId(lesson);
-  if (role !== "ADMIN" && authorId !== userId) {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, await resolveContentAuthorId(id));
   return lessonRepo.updateLesson(id, data);
 }
 
@@ -91,10 +79,7 @@ export async function publishLesson(
 ): Promise<Lesson> {
   const lesson = await lessonRepo.findLessonById(id);
   if (!lesson) throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
-  const authorId = await getLessonAuthorId(lesson);
-  if (role !== "ADMIN" && authorId !== userId) {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, await resolveContentAuthorId(id));
 
   if (lesson.status === "DRAFT") {
     const stepCount = await lessonRepo.countLessonSteps(id);
@@ -118,10 +103,7 @@ export async function deleteLesson(
 ): Promise<Lesson> {
   const lesson = await lessonRepo.findLessonById(id);
   if (!lesson) throw new AppError("Lição não encontrada", "NOT_FOUND", 404);
-  const authorId = await getLessonAuthorId(lesson);
-  if (role !== "ADMIN" && authorId !== userId) {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, await resolveContentAuthorId(id));
   const deleted = await lessonRepo.deleteLesson(id);
   await lessonRepo.reindexLessonsAfterDelete(lesson.moduleId, lesson.position);
   return deleted;

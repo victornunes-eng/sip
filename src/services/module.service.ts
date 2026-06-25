@@ -2,6 +2,7 @@ import { z } from "zod";
 import * as moduleRepo from "@/repository/module.repository";
 import * as subjectRepo from "@/repository/subject.repository";
 import { AppError } from "@/lib/errors";
+import { assertCanEditContent } from "@/lib/content-auth";
 import type { Role, Module } from "@prisma/client";
 import type { ModuleWithLessonsAndSubject } from "@/repository/module.repository";
 
@@ -38,11 +39,8 @@ export async function createModule(
   subjectId: string,
   data: CreateModuleInput,
 ): Promise<Module> {
-  if (role === "STUDENT") throw new AppError("Sem permissão", "FORBIDDEN", 403);
   const subject = await getSubjectOrThrow(subjectId);
-  if (role !== "ADMIN" && subject.authorId !== userId) {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, subject.authorId);
   const position = await moduleRepo.getNextModulePosition(subjectId);
   return moduleRepo.createModule({ ...data, subjectId, position });
 }
@@ -73,9 +71,7 @@ export async function updateModule(
   const mod = await moduleRepo.findModuleById(id);
   if (!mod) throw new AppError("Módulo não encontrado", "NOT_FOUND", 404);
   const subject = await subjectRepo.findSubjectById(mod.subjectId);
-  if (role !== "ADMIN" && subject?.authorId !== userId) {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, subject?.authorId);
   return moduleRepo.updateModule(id, data);
 }
 
@@ -87,9 +83,7 @@ export async function deleteModule(
   const mod = await moduleRepo.findModuleById(id);
   if (!mod) throw new AppError("Módulo não encontrado", "NOT_FOUND", 404);
   const subject = await subjectRepo.findSubjectById(mod.subjectId);
-  if (role !== "ADMIN" && subject?.authorId !== userId) {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, subject?.authorId);
   const deleted = await moduleRepo.deleteModule(id);
   await moduleRepo.reindexModulesAfterDelete(mod.subjectId, mod.position);
   return deleted;

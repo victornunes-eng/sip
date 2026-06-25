@@ -1,6 +1,7 @@
 import { z } from "zod";
 import * as subjectRepo from "@/repository/subject.repository";
 import { AppError } from "@/lib/errors";
+import { assertCanEditContent } from "@/lib/content-auth";
 import type { Role, Subject } from "@prisma/client";
 import type { SubjectWithModules } from "@/repository/subject.repository";
 
@@ -22,9 +23,7 @@ export async function createSubject(
   role: Role,
   data: CreateSubjectInput,
 ): Promise<Subject> {
-  if (role === "STUDENT") {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, userId);
   return subjectRepo.createSubject({ ...data, authorId: userId });
 }
 
@@ -69,9 +68,7 @@ export async function updateSubject(
 ): Promise<Subject> {
   const subject = await subjectRepo.findSubjectById(id);
   if (!subject) throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
-  if (role !== "ADMIN" && subject.authorId !== userId) {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, subject.authorId);
   return subjectRepo.updateSubject(id, data);
 }
 
@@ -82,9 +79,7 @@ export async function deleteSubject(
 ): Promise<Subject> {
   const subject = await subjectRepo.findSubjectById(id);
   if (!subject) throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
-  if (role !== "ADMIN" && subject.authorId !== userId) {
-    throw new AppError("Sem permissão", "FORBIDDEN", 403);
-  }
+  assertCanEditContent(role, userId, subject.authorId);
   return subjectRepo.deleteSubject(id);
 }
 
