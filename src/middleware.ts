@@ -8,7 +8,8 @@ export default auth((req) => {
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/subjects") ||
     pathname.startsWith("/lessons") ||
-    pathname.startsWith("/admin");
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/manage");
 
   if (isProtected && !session) {
     const loginUrl = new URL("/login", req.url);
