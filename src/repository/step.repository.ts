@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { getNextPosition, reindexAfterDelete } from "@/lib/repository-helpers";
 import type { Prisma } from "@prisma/client";
 import type { Step, StepType } from "@prisma/client";
 
@@ -49,12 +50,7 @@ export async function listStepsByLesson(lessonId: string): Promise<Step[]> {
 }
 
 export async function getNextStepPosition(lessonId: string): Promise<number> {
-  const last = await prisma.step.findFirst({
-    where: { lessonId },
-    orderBy: { position: "desc" },
-    select: { position: true },
-  });
-  return (last?.position ?? 0) + 1;
+  return getNextPosition("step", "lessonId", lessonId);
 }
 
 export async function updateStep(id: string, data: UpdateStepData): Promise<Step> {
@@ -76,10 +72,7 @@ export async function reindexStepsAfterDelete(
   lessonId: string,
   deletedPosition: number,
 ): Promise<void> {
-  await prisma.step.updateMany({
-    where: { lessonId, position: { gt: deletedPosition } },
-    data: { position: { decrement: 1 } },
-  });
+  return reindexAfterDelete("step", "lessonId", lessonId, deletedPosition);
 }
 
 export async function countStepAttempts(stepId: string): Promise<number> {
