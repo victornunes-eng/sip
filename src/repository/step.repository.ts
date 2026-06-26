@@ -1,18 +1,19 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import type { Step, StepType } from "@prisma/client";
 
 export type CreateStepData = {
   position: number;
   type: StepType;
   prompt: string;
-  options?: unknown;
+  options?: Prisma.InputJsonValue;
   correctAnswer: string;
   lessonId: string;
 };
 
 export type UpdateStepData = {
   prompt?: string;
-  options?: unknown;
+  options?: Prisma.InputJsonValue;
   correctAnswer?: string;
 };
 
@@ -22,7 +23,7 @@ export async function createStep(data: CreateStepData): Promise<Step> {
       position: data.position,
       type: data.type,
       prompt: data.prompt,
-      options: data.options !== undefined ? (data.options as import("@prisma/client").Prisma.InputJsonValue) : undefined,
+      options: data.options,
       correctAnswer: data.correctAnswer,
       lessonId: data.lessonId,
     },
@@ -61,7 +62,7 @@ export async function updateStep(id: string, data: UpdateStepData): Promise<Step
     where: { id },
     data: {
       prompt: data.prompt,
-      options: data.options !== undefined ? (data.options as import("@prisma/client").Prisma.InputJsonValue) : undefined,
+      options: data.options,
       correctAnswer: data.correctAnswer,
     },
   });
