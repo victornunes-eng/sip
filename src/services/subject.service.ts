@@ -1,9 +1,13 @@
 import { z } from "zod";
 import * as subjectRepo from "@/repository/subject.repository";
+import * as progressRepo from "@/repository/progress.repository";
 import { AppError } from "@/lib/errors";
 import { assertCanEditContent } from "@/lib/content-auth";
 import type { Role, Subject } from "@prisma/client";
 import type { SubjectWithModules } from "@/repository/subject.repository";
+import type { SubjectProgress } from "@/repository/progress.repository";
+
+export type { SubjectProgress };
 
 export const createSubjectSchema = z.object({
   name: z.string().min(1, "Nome obrigatório"),
@@ -72,6 +76,26 @@ export async function deleteSubject(
   if (!subject) throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
   assertCanEditContent(role, userId, subject.authorId);
   return subjectRepo.deleteSubject(id);
+}
+
+export type SubjectsWithProgress = {
+  subjects: Subject[];
+  progressBySubject: Record<string, SubjectProgress>;
+};
+
+export async function getSubjectsWithProgress(
+  userId: string,
+  role: Role,
+): Promise<SubjectsWithProgress> {
+  const subjects = await listSubjects(userId, role);
+  if (role !== "STUDENT" || subjects.length === 0) {
+    return { subjects, progressBySubject: {} };
+  }
+  const progressBySubject = await progressRepo.getStudentProgressBySubjects(
+    userId,
+    subjects.map((s) => s.id),
+  );
+  return { subjects, progressBySubject };
 }
 
 export async function listManageableSubjects(userId: string, role: Role): Promise<Subject[]> {

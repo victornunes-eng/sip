@@ -1,10 +1,11 @@
 import { z } from "zod";
 import * as moduleRepo from "@/repository/module.repository";
 import * as subjectRepo from "@/repository/subject.repository";
+import * as progressRepo from "@/repository/progress.repository";
 import { AppError } from "@/lib/errors";
 import { assertCanEditContent } from "@/lib/content-auth";
-import type { Role, Module } from "@prisma/client";
-import type { ModuleWithLessonsAndSubject } from "@/repository/module.repository";
+import type { Role, Module, Subject } from "@prisma/client";
+import type { ModuleWithLessons, ModuleWithLessonsAndSubject } from "@/repository/module.repository";
 
 export const createModuleSchema = z.object({
   title: z.string().min(1, "Título obrigatório"),
@@ -87,6 +88,32 @@ export async function deleteModule(
   const deleted = await moduleRepo.deleteModule(id);
   await moduleRepo.reindexModulesAfterDelete(mod.subjectId, mod.position);
   return deleted;
+}
+
+export type SubjectModulesPageData = {
+  subject: Subject;
+  modules: ModuleWithLessons[];
+  completedLessonIds: Set<string>;
+};
+
+export async function getSubjectModulesPageData(
+  userId: string,
+  role: Role,
+  subjectId: string,
+): Promise<SubjectModulesPageData> {
+  const subject = await subjectRepo.findSubjectById(subjectId);
+  if (!subject) throw new AppError("Matéria não encontrada", "NOT_FOUND", 404);
+
+  const filter = role === "STUDENT" ? { status: "PUBLISHED" as const } : undefined;
+  const modules = await moduleRepo.findModulesWithLessonsBySubject(subjectId, filter);
+
+  const allLessonIds = modules.flatMap((m) => m.lessons.map((l) => l.id));
+  const completedLessonIds =
+    role === "STUDENT"
+      ? await progressRepo.getCompletedLessonIds(userId, allLessonIds)
+      : new Set<string>();
+
+  return { subject, modules, completedLessonIds };
 }
 
 export async function getModuleWithLessonsForManage(

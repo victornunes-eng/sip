@@ -1,8 +1,7 @@
-import { auth } from "@/lib/auth";
-import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { requireSession } from "@/lib/auth";
 import Link from "next/link";
 import type { Status } from "@prisma/client";
+import * as subjectService from "@/services/subject.service";
 
 export const dynamic = "force-dynamic";
 
@@ -12,66 +11,8 @@ const SUBJECT_ICONS = ["📐","🔬","🌍","📖","🎨","💡"];
 const STATUS_LABELS: Record<Status, string> = { PUBLISHED: "Publicado", DRAFT: "Rascunho" };
 
 export default async function SubjectsPage() {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-
-  const subjects = await prisma.subject.findMany({
-    where:
-      session.user.role === "ADMIN"
-        ? {}
-        : session.user.role === "TEACHER"
-          ? { OR: [{ authorId: session.user.id }, { status: "PUBLISHED" }] }
-          : { status: "PUBLISHED" },
-    orderBy: { createdAt: "asc" },
-  });
-
-  // For students, load progress counts per subject
-  const progressBySubject: Record<string, { completed: number; total: number }> = {};
-
-  if (session.user.role === "STUDENT" && subjects.length > 0) {
-    const subjectIds = subjects.map((s) => s.id);
-    const lessonCounts = await prisma.lesson.groupBy({
-      by: ["moduleId"],
-      where: {
-        status: "PUBLISHED",
-        module: { subjectId: { in: subjectIds }, status: "PUBLISHED" },
-      },
-      _count: { id: true },
-    });
-
-    // map moduleId → subjectId
-    const moduleToSubject = await prisma.module.findMany({
-      where: { subjectId: { in: subjectIds } },
-      select: { id: true, subjectId: true },
-    });
-    const modMap = Object.fromEntries(moduleToSubject.map((m) => [m.id, m.subjectId]));
-
-    for (const row of lessonCounts) {
-      const sid = modMap[row.moduleId];
-      if (sid) {
-        if (!progressBySubject[sid]) progressBySubject[sid] = { completed: 0, total: 0 };
-        progressBySubject[sid].total += row._count.id;
-      }
-    }
-
-    // completed lessons per subject
-    const completedRows = await prisma.lessonProgress.findMany({
-      where: {
-        userId: session.user.id,
-        status: "COMPLETED",
-        lesson: {
-          status: "PUBLISHED",
-          module: { subjectId: { in: subjectIds }, status: "PUBLISHED" },
-        },
-      },
-      select: { lesson: { select: { module: { select: { subjectId: true } } } } },
-    });
-    for (const row of completedRows) {
-      const sid = row.lesson.module.subjectId;
-      if (!progressBySubject[sid]) progressBySubject[sid] = { completed: 0, total: 0 };
-      progressBySubject[sid].completed += 1;
-    }
-  }
+  const user = await requireSession();
+  const { subjects, progressBySubject } = await subjectService.getSubjectsWithProgress(user.id!, user.role);
 
   return (
     <div className="space-y-6">

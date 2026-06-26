@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { getNextPosition, reindexAfterDelete } from "@/lib/repository-helpers";
 import type { Module, Status, Lesson } from "@prisma/client";
 
+export type ModuleWithLessons = Module & { lessons: Lesson[] };
+
 export type ModuleWithLessonsAndSubject = Module & {
   lessons: Lesson[];
   subject: { id: string; name: string; authorId: string };
@@ -24,6 +26,22 @@ export async function createModule(data: CreateModuleData): Promise<Module> {
 
 export async function findModuleById(id: string): Promise<Module | null> {
   return prisma.module.findUnique({ where: { id } });
+}
+
+export async function findModulesWithLessonsBySubject(
+  subjectId: string,
+  filter?: { status?: Status },
+): Promise<ModuleWithLessons[]> {
+  return prisma.module.findMany({
+    where: { subjectId, ...filter },
+    orderBy: { position: "asc" },
+    include: {
+      lessons: {
+        where: filter ?? {},
+        orderBy: { position: "asc" },
+      },
+    },
+  });
 }
 
 export async function findModuleWithLessonsAndSubject(

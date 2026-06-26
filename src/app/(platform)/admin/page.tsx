@@ -1,17 +1,13 @@
-import { auth } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import AdminUsersTable from "@/components/admin-users-table";
-import { prisma } from "@/lib/prisma";
+import * as adminService from "@/services/admin.service";
 
 export default async function AdminPage() {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-  if (session.user.role !== "ADMIN") redirect("/dashboard");
+  const user = await requireSession();
+  if (user.role !== "ADMIN") redirect("/dashboard");
 
-  const users = await prisma.user.findMany({
-    select: { id: true, name: true, email: true, role: true, xp: true, streak: true, active: true },
-    orderBy: { createdAt: "asc" },
-  });
+  const users = await adminService.listUsers(user.role);
 
   return (
     <div className="space-y-6">

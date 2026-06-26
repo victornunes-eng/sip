@@ -162,6 +162,71 @@ export async function getLessonAnalyticsData(lessonId: string) {
   return { totalStarted, totalCompleted, avgCorrectCount: avgResult._avg.correctCount ?? 0 };
 }
 
+export async function getCompletedLessonIds(
+  userId: string,
+  lessonIds: string[],
+): Promise<Set<string>> {
+  if (lessonIds.length === 0) return new Set();
+  const rows = await prisma.lessonProgress.findMany({
+    where: { userId, lessonId: { in: lessonIds }, status: "COMPLETED" },
+    select: { lessonId: true },
+  });
+  return new Set(rows.map((r) => r.lessonId));
+}
+
+export type SubjectProgress = { completed: number; total: number };
+
+export async function getStudentProgressBySubjects(
+  userId: string,
+  subjectIds: string[],
+): Promise<Record<string, SubjectProgress>> {
+  if (subjectIds.length === 0) return {};
+
+  const [lessonCounts, moduleRows, completedRows] = await Promise.all([
+    prisma.lesson.groupBy({
+      by: ["moduleId"],
+      where: {
+        status: "PUBLISHED",
+        module: { subjectId: { in: subjectIds }, status: "PUBLISHED" },
+      },
+      _count: { id: true },
+    }),
+    prisma.module.findMany({
+      where: { subjectId: { in: subjectIds } },
+      select: { id: true, subjectId: true },
+    }),
+    prisma.lessonProgress.findMany({
+      where: {
+        userId,
+        status: "COMPLETED",
+        lesson: {
+          status: "PUBLISHED",
+          module: { subjectId: { in: subjectIds }, status: "PUBLISHED" },
+        },
+      },
+      select: { lesson: { select: { module: { select: { subjectId: true } } } } },
+    }),
+  ]);
+
+  const modMap = Object.fromEntries(moduleRows.map((m) => [m.id, m.subjectId]));
+  const result: Record<string, SubjectProgress> = {};
+
+  for (const row of lessonCounts) {
+    const sid = modMap[row.moduleId];
+    if (sid) {
+      if (!result[sid]) result[sid] = { completed: 0, total: 0 };
+      result[sid].total += row._count.id;
+    }
+  }
+  for (const row of completedRows) {
+    const sid = row.lesson.module.subjectId;
+    if (!result[sid]) result[sid] = { completed: 0, total: 0 };
+    result[sid].completed += 1;
+  }
+
+  return result;
+}
+
 export async function countCompletedLessons(userId: string): Promise<number> {
   return prisma.lessonProgress.count({ where: { userId, status: "COMPLETED" } });
 }

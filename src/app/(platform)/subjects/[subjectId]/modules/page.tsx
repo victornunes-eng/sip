@@ -1,8 +1,9 @@
-import { auth } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import type { Status } from "@prisma/client";
+import * as moduleService from "@/services/module.service";
+import { AppError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -11,40 +12,21 @@ type Props = { params: Promise<{ subjectId: string }> };
 const STATUS_LABELS: Record<Status, string> = { PUBLISHED: "Publicado", DRAFT: "Rascunho" };
 
 export default async function ModulesPage({ params }: Props) {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-
+  const user = await requireSession();
   const { subjectId } = await params;
 
-  const subject = await prisma.subject.findUnique({ where: { id: subjectId } });
-  if (!subject) redirect("/subjects");
+  let subject, modules, completedSet: Set<string>;
+  try {
+    const data = await moduleService.getSubjectModulesPageData(user.id!, user.role, subjectId);
+    subject = data.subject;
+    modules = data.modules;
+    completedSet = data.completedLessonIds;
+  } catch (err) {
+    if (err instanceof AppError && err.status === 404) redirect("/subjects");
+    throw err;
+  }
 
-  const modules = await prisma.module.findMany({
-    where: {
-      subjectId,
-      ...(session.user.role === "STUDENT" ? { status: "PUBLISHED" } : {}),
-    },
-    orderBy: { position: "asc" },
-    include: {
-      lessons: {
-        where: session.user.role === "STUDENT" ? { status: "PUBLISHED" } : {},
-        orderBy: { position: "asc" },
-      },
-    },
-  });
-
-  // Load all lesson IDs in one query and find which ones are completed
   const allLessonIds = modules.flatMap((m) => m.lessons.map((l) => l.id));
-  const completedProgresses = await prisma.lessonProgress.findMany({
-    where: {
-      userId: session.user.id,
-      lessonId: { in: allLessonIds },
-      status: "COMPLETED",
-    },
-    select: { lessonId: true },
-  });
-  const completedSet = new Set(completedProgresses.map((p) => p.lessonId));
-
   const totalLessons = allLessonIds.length;
   const totalCompleted = completedSet.size;
   const progressPct = totalLessons > 0 ? Math.round((totalCompleted / totalLessons) * 100) : 0;
