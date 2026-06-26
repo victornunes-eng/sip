@@ -11,6 +11,7 @@ type Props = { initialSubjects: Subject[] };
 export function SubjectManager({ initialSubjects }: Props) {
   const [subjects, setSubjects] = useState(initialSubjects);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   async function createSubject(name: string) {
     const res = await fetch("/api/subjects", {
@@ -39,11 +40,11 @@ export function SubjectManager({ initialSubjects }: Props) {
   }
 
   async function deleteSubject(id: string) {
-    if (!confirm("Excluir esta matéria e todo seu conteúdo?")) return;
     setDeletingId(id);
     await fetch(`/api/subjects/${id}`, { method: "DELETE" });
     setSubjects((prev) => prev.filter((s) => s.id !== id));
     setDeletingId(null);
+    setConfirmDeleteId(null);
   }
 
   return (
@@ -74,12 +75,30 @@ export function SubjectManager({ initialSubjects }: Props) {
             className="rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-100 transition-colors flex-shrink-0">
             Módulos →
           </Link>
-          <button onClick={() => deleteSubject(subject.id)} disabled={deletingId === subject.id}
-            className="hidden group-hover:flex h-8 w-8 items-center justify-center rounded-xl text-slate-300 hover:bg-red-50 hover:text-red-500 transition-colors flex-shrink-0">
-            <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-            </svg>
-          </button>
+          {confirmDeleteId === subject.id ? (
+            <div className="flex gap-1 flex-shrink-0">
+              <button
+                onClick={() => deleteSubject(subject.id)}
+                disabled={deletingId === subject.id}
+                className="rounded-xl bg-red-500 px-2 py-1 text-xs font-semibold text-white hover:bg-red-600 transition-colors"
+              >
+                {deletingId === subject.id ? "…" : "Confirmar"}
+              </button>
+              <button
+                onClick={() => setConfirmDeleteId(null)}
+                className="rounded-xl bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors"
+              >
+                Cancelar
+              </button>
+            </div>
+          ) : (
+            <button onClick={() => setConfirmDeleteId(subject.id)} disabled={deletingId === subject.id}
+              className="hidden group-hover:flex h-8 w-8 items-center justify-center rounded-xl text-slate-300 hover:bg-red-50 hover:text-red-500 transition-colors flex-shrink-0">
+              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+            </button>
+          )}
         </div>
       ))}
 

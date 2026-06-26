@@ -15,16 +15,23 @@ export function StepEditor({ lesson, initialSteps }: Props) {
   const [lessonStatus, setLessonStatus] = useState(lesson.status);
   const [showForm, setShowForm] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState("");
 
   async function deleteStep(id: string) {
-    if (!confirm("Excluir este step?")) return;
     setDeletingId(id);
+    setDeleteError("");
     const res = await fetch(`/api/steps/${id}`, { method: "DELETE" });
     setDeletingId(null);
-    if (res.ok) { setSteps((prev) => prev.filter((s) => s.id !== id)); }
-    else { const j = (await res.json()) as { error: string }; alert(j.error); }
+    setConfirmDeleteId(null);
+    if (res.ok) {
+      setSteps((prev) => prev.filter((s) => s.id !== id));
+    } else {
+      const j = (await res.json()) as { error: string };
+      setDeleteError(j.error);
+    }
   }
 
   async function togglePublish() {
@@ -64,6 +71,14 @@ export function StepEditor({ lesson, initialSteps }: Props) {
           {publishError && <p className="text-xs text-red-500 max-w-xs text-right">{publishError}</p>}
         </div>
       </div>
+
+      {deleteError && (
+        <div className="flex items-center gap-3 rounded-2xl bg-red-50 border border-red-200 px-4 py-3">
+          <span className="text-red-500">⚠️</span>
+          <p className="text-sm text-red-700">{deleteError}</p>
+          <button onClick={() => setDeleteError("")} className="ml-auto text-red-400 hover:text-red-600 text-xs">✕</button>
+        </div>
+      )}
 
       {!isPublished && steps.length === 0 && (
         <div className="flex items-center gap-3 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3">
@@ -105,15 +120,32 @@ export function StepEditor({ lesson, initialSteps }: Props) {
                 </span>
               )}
             </div>
-            <button
-              onClick={() => deleteStep(step.id)}
-              disabled={deletingId === step.id}
-              className="hidden group-hover:flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl text-slate-300 hover:bg-red-50 hover:text-red-500 transition-colors"
-            >
-              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-              </svg>
-            </button>
+            {confirmDeleteId === step.id ? (
+              <div className="flex gap-1 flex-shrink-0">
+                <button
+                  onClick={() => deleteStep(step.id)}
+                  disabled={deletingId === step.id}
+                  className="rounded-xl bg-red-500 px-2 py-1 text-xs font-semibold text-white hover:bg-red-600 transition-colors"
+                >
+                  {deletingId === step.id ? "…" : "Confirmar"}
+                </button>
+                <button
+                  onClick={() => setConfirmDeleteId(null)}
+                  className="rounded-xl bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setConfirmDeleteId(step.id)}
+                className="hidden group-hover:flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl text-slate-300 hover:bg-red-50 hover:text-red-500 transition-colors"
+              >
+                <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                </svg>
+              </button>
+            )}
           </div>
         ))}
 
