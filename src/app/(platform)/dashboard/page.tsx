@@ -1,16 +1,14 @@
-import { auth } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { requireSession } from "@/lib/auth";
 import { getDashboardData } from "@/services/user.service";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
+  const sessionUser = await requireSession();
 
   const { user, subjects, completedLessonsCount: progressCount } = await getDashboardData(
-    session.user.id,
+    sessionUser.id,
   );
 
   const firstName = user.name.split(" ")[0] ?? user.name;

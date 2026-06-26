@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getModuleWithLessonsForManage } from "@/services/module.service";
 import { LessonManager } from "@/components/manage/lesson-manager";
@@ -7,15 +7,14 @@ import Link from "next/link";
 type Props = { params: Promise<{ id: string }> };
 
 export default async function ManageModulePage({ params }: Props) {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-  if (session.user.role === "STUDENT") redirect("/dashboard");
+  const sessionUser = await requireSession();
+  if (sessionUser.role === "STUDENT") redirect("/dashboard");
 
   const { id } = await params;
 
   let mod;
   try {
-    mod = await getModuleWithLessonsForManage(session.user.id, session.user.role, id);
+    mod = await getModuleWithLessonsForManage(sessionUser.id, sessionUser.role, id);
   } catch {
     redirect("/manage");
   }

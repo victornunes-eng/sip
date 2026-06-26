@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getSubjectWithModulesForManage } from "@/services/subject.service";
 import { ModuleManager } from "@/components/manage/module-manager";
@@ -7,15 +7,14 @@ import Link from "next/link";
 type Props = { params: Promise<{ id: string }> };
 
 export default async function ManageSubjectPage({ params }: Props) {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-  if (session.user.role === "STUDENT") redirect("/dashboard");
+  const sessionUser = await requireSession();
+  if (sessionUser.role === "STUDENT") redirect("/dashboard");
 
   const { id } = await params;
 
   let subject;
   try {
-    subject = await getSubjectWithModulesForManage(session.user.id, session.user.role, id);
+    subject = await getSubjectWithModulesForManage(sessionUser.id, sessionUser.role, id);
   } catch {
     redirect("/manage");
   }

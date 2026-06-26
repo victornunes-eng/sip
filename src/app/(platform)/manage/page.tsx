@@ -1,14 +1,13 @@
-import { auth } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { listManageableSubjects } from "@/services/subject.service";
 import { SubjectManager } from "@/components/manage/subject-manager";
 
 export default async function ManagePage() {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-  if (session.user.role === "STUDENT") redirect("/dashboard");
+  const sessionUser = await requireSession();
+  if (sessionUser.role === "STUDENT") redirect("/dashboard");
 
-  const subjects = await listManageableSubjects(session.user.id, session.user.role);
+  const subjects = await listManageableSubjects(sessionUser.id, sessionUser.role);
 
   return (
     <div className="space-y-6">

@@ -1,6 +1,7 @@
-import NextAuth, { type NextAuthConfig } from "next-auth";
+import NextAuth, { type NextAuthConfig, type Session } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import type { Role } from "@prisma/client";
@@ -52,3 +53,9 @@ export const authConfig: NextAuthConfig = {
 };
 
 export const { handlers, signIn, signOut, auth } = NextAuth(authConfig);
+
+export async function requireSession(): Promise<Session["user"]> {
+  const session = await auth();
+  if (!session?.user) redirect("/login");
+  return session.user;
+}
